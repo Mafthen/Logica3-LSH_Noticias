@@ -15,13 +15,8 @@ from src.preprocessing import (
 from src.similarity import jaccard
 from src.minhash import MinHasher, estimate_similarity
 
-from src.lsh import (
-    split_bands,
-    build_buckets,
-    candidate_pairs,
-    candidate_probability,
-    approximate_threshold
-)
+from src.lsh import approximate_threshold, candidate_probability
+from src.search import search_similar_news
 
 st.set_page_config(
     page_title="NewsMatch LSH",
@@ -82,14 +77,15 @@ col4.metric(
 )
 
 
-tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs([
+tab1, tab2, tab3, tab4, tab5, tab6, tab7, search_tab = st.tabs([
     "Explorador de noticias",
     "Parejas conocidas",
     "Dataset de demostración",
     "Preprocesamiento",
     "Comparador Jaccard",
     "Laboratorio MinHash",
-    "Laboratorio LSH"
+    "Laboratorio LSH",
+    "Búsqueda masiva",
 ])
 
 
@@ -1093,11 +1089,12 @@ with tab7:
             [
                 (10, 10),
                 (20, 5),
-                (25, 4)
+                (25, 4),
+                "Personalizada",
             ],
             index=1,
             format_func=lambda x: (
-                f"{x[0]} bandas x {x[1]} filas"
+                x if isinstance(x, str) else f"{x[0]} bandas × {x[1]} filas"
             ),
             key="lsh_config"
         )
@@ -1123,101 +1120,47 @@ with tab7:
             key="lsh_threshold"
         )
 
-    lsh_b, lsh_r = lsh_config
+    if lsh_config == "Personalizada":
+        bands_column, rows_column = st.columns(2)
+        lsh_b = bands_column.number_input("Bandas (b)", 1, 40, 20, key="lsh_custom_b")
+        lsh_r = rows_column.number_input("Filas por banda (r)", 1, 12, 5, key="lsh_custom_r")
+    else:
+        lsh_b, lsh_r = lsh_config
 
-    lsh_num_hashes = lsh_b * lsh_r
-
-    # Generar los conjuntos de shingles
-
-    lsh_shingles = {
-        row["id"]: get_shingles(
-            row["text"], lsh_k
-        )
-        for _, row in lsh_news.iterrows()
-    }
-
-    # Excluir conjuntos vacíos
-
-    lsh_shingles = {
-        doc_id: shingles
-        for doc_id, shingles in lsh_shingles.items()
-        if shingles
-    }
-
-    lsh_excluded = (
-        len(lsh_news) - len(lsh_shingles)
+    lsh_result = search_similar_news(
+        lsh_news.set_index("id")["text"].to_dict(),
+        k=lsh_k,
+        bands=lsh_b,
+        rows_per_band=lsh_r,
+        threshold=lsh_threshold,
     )
-
-    if lsh_excluded:
-
-        st.warning(
-            f"Se excluyeron {lsh_excluded} noticias "
-            "sin suficientes palabras."
-        )
-
-    # Generar firmas MinHash
-
-    lsh_hasher = MinHasher(
-        num_hashes=lsh_num_hashes,
-        seed=42
-    )
-
-    lsh_signatures = {
-        doc_id: lsh_hasher.signature(shingles)
-        for doc_id, shingles in lsh_shingles.items()
-    }
-
-    # Construir índice LSH
-
-    lsh_buckets = build_buckets(
-        lsh_signatures,
-        lsh_b,
-        lsh_r
-    )
-
-    # Generar candidatos sin fuerza bruta
-
-    lsh_candidates = candidate_pairs(
-        lsh_buckets
-    )
-
-    # Verificar únicamente las parejas candidatas
-
-    lsh_results = []
-
-    for doc_a, doc_b in sorted(lsh_candidates):
-
-        lsh_score = jaccard(
-            lsh_shingles[doc_a],
-            lsh_shingles[doc_b]
-        )
-
-        lsh_results.append({
-            "Noticia A": doc_a,
-            "Noticia B": doc_b,
-            "Jaccard": lsh_score,
-            "Similar": lsh_score >= lsh_threshold
-        })
+    lsh_shingles = lsh_result.shingles
+    lsh_signatures = lsh_result.signatures
+    lsh_buckets = lsh_result.buckets
+    lsh_candidates = lsh_result.candidates
+    if lsh_result.skipped_ids:
+        st.warning("Noticias sin suficientes palabras: " + ", ".join(lsh_result.skipped_ids))
 
     lsh_results_df = pd.DataFrame(
-        lsh_results,
-        columns=[
-            "Noticia A",
-            "Noticia B",
-            "Jaccard",
-            "Similar"
-        ]
+        [
+            {
+                "Noticia A": match.pair[0],
+                "Noticia B": match.pair[1],
+                "Bandas compartidas": ", ".join(str(band + 1) for band in match.bands),
+                "Jaccard": match.similarity,
+                "Similar": match.similarity >= lsh_threshold,
+            }
+            for match in lsh_candidates
+        ],
+        columns=["Noticia A", "Noticia B", "Bandas compartidas", "Jaccard", "Similar"],
     )
-
-    lsh_final = lsh_results_df[
-        lsh_results_df["Similar"] == True
-    ].copy()
+    lsh_final = lsh_results_df.loc[lsh_results_df["Similar"].astype(bool)]
 
     # Estadísticas generales
 
     lsh_n = len(lsh_signatures)
 
-    lsh_total_pairs = lsh_n * (lsh_n - 1) // 2
+    lsh_total_pairs = lsh_result.possible_pairs
 
     if lsh_total_pairs:
 
@@ -1356,17 +1299,7 @@ with tab7:
         f"signature[{lsh_start}:{lsh_end}]"
     )
 
-    lsh_band_data = {
-        doc_id: [
-            str(value)
-            for value in split_bands(
-                signature, lsh_b, lsh_r
-            )[lsh_band_index]
-        ]
-        for doc_id, signature in lsh_signatures.items()
-    }
-
-    lsh_band_df = pd.DataFrame(lsh_band_data)
+    lsh_band_df = lsh_signature_df.iloc[lsh_start:lsh_end]
 
     st.dataframe(
         lsh_band_df,
@@ -1572,3 +1505,57 @@ with tab7:
             "Los resultados no coinciden con "
             "los valores esperados."
         )
+
+
+def match_table(matches, titles):
+    return pd.DataFrame([
+        {
+            "ID A": match.pair[0],
+            "Noticia A": titles[match.pair[0]],
+            "ID B": match.pair[1],
+            "Noticia B": titles[match.pair[1]],
+            "Bandas compartidas": ", ".join(str(band + 1) for band in match.bands),
+            "Jaccard exacto": match.similarity,
+        }
+        for match in matches
+    ])
+
+
+with search_tab:
+    st.header("Búsqueda masiva de noticias similares")
+    st.write(f"Busca en las {len(news)} noticias y verifica cada candidata con Jaccard exacto.")
+    with st.form("lsh_search"):
+        columns = st.columns(4)
+        k_search = columns[0].number_input("Palabras por shingle (k)", 1, 5, 3)
+        bands_search = columns[1].number_input("Bandas (b)", 1, 40, 20)
+        rows_search = columns[2].number_input("Filas por banda (r)", 1, 12, 5)
+        exact_threshold = columns[3].slider("Jaccard mínimo", 0.0, 1.0, 0.5, step=0.01)
+        submitted = st.form_submit_button("Buscar parejas")
+    if submitted:
+        with st.spinner("Generando firmas y verificando candidatas…"):
+            result = search_similar_news(
+                news.set_index("id")["text"].to_dict(),
+                k=k_search,
+                bands=bands_search,
+                rows_per_band=rows_search,
+                threshold=exact_threshold,
+            )
+        st.session_state["lsh_search_result"] = (
+            result, k_search, bands_search, rows_search, exact_threshold
+        )
+    if "lsh_search_result" in st.session_state:
+        result, k_used, bands_used, rows_used, threshold_used = st.session_state["lsh_search_result"]
+        st.caption(f"k = {k_used} · b = {bands_used} · r = {rows_used} · Jaccard mínimo = {threshold_used:.2f}")
+        total_column, checked_column, verified_column = st.columns(3)
+        total_column.metric("Parejas posibles", result.possible_pairs)
+        checked_column.metric("Candidatas verificadas", len(result.candidates))
+        verified_column.metric("Parejas que alcanzan el umbral", len(result.matches))
+        if result.skipped_ids:
+            st.warning("Noticias sin suficientes palabras: " + ", ".join(result.skipped_ids))
+        if result.matches:
+            st.dataframe(
+                match_table(result.matches, news.set_index("id")["title"]),
+                hide_index=True,
+            )
+        else:
+            st.info("Ninguna pareja candidata alcanzó el umbral de Jaccard.")

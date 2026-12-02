@@ -4,6 +4,7 @@ import pytest
 from src.lsh import (
     split_bands,
     build_buckets,
+    candidate_bands,
     candidate_pairs,
     candidate_probability,
     approximate_threshold
@@ -82,9 +83,11 @@ def test_deduplication():
     assert candidate_pairs(buckets) == {
         ("A", "B")
     }
+    assert candidate_bands(buckets) == {("A", "B"): [0, 1]}
 
 
 def test_b3():
+    assert len(split_bands(tuple(range(100)), 20, 5)) == 20
 
     assert approximate_threshold(
         20, 5
@@ -123,6 +126,8 @@ def test_invalid_config():
 
     with pytest.raises(ValueError):
         candidate_probability(1.1, 20, 5)
+    with pytest.raises(ValueError):
+        build_buckets({}, True, 2)
 
 
 def test_empty_index():

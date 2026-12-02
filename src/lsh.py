@@ -1,6 +1,12 @@
 
 from collections import defaultdict
 from itertools import combinations
+from math import expm1, log1p
+
+
+Band = tuple[int, ...]
+Pair = tuple[str, str]
+Buckets = dict[tuple[int, Band], list[str]]
 
 
 def validate_config(
@@ -9,9 +15,9 @@ def validate_config(
 ) -> None:
     """Valida los parámetros de LSH."""
 
-    if bands < 1 or rows < 1:
+    if type(bands) is not int or type(rows) is not int or bands < 1 or rows < 1:
         raise ValueError(
-            "Las bandas y filas deben ser positivas"
+            "Las bandas y filas deben ser enteros positivos"
         )
 
 
@@ -39,7 +45,7 @@ def build_buckets(
     signatures: dict[str, tuple[int, ...]],
     bands: int,
     rows: int
-) -> dict[tuple[int, tuple[int, ...]], list[str]]:
+) -> Buckets:
     """Agrupa las noticias en cubos por banda."""
 
     validate_config(bands, rows)
@@ -59,22 +65,18 @@ def build_buckets(
     return dict(buckets)
 
 
-def candidate_pairs(
-    buckets: dict[tuple[int, tuple[int, ...]], list[str]]
-) -> set[tuple[str, str]]:
+def candidate_pairs(buckets: Buckets) -> set[Pair]:
     """Genera parejas candidatas desde los cubos."""
+    return set(candidate_bands(buckets))
 
-    candidates = set()
 
-    for members in buckets.values():
-
-        for a, b in combinations(
-            sorted(set(members)), 2
-        ):
-
-            candidates.add((a, b))
-
-    return candidates
+def candidate_bands(buckets: Buckets) -> dict[Pair, list[int]]:
+    """Identifica las bandas compartidas por cada pareja única."""
+    candidates = defaultdict(list)
+    for (band_index, _), members in buckets.items():
+        for pair in combinations(sorted(set(members)), 2):
+            candidates[pair].append(band_index)
+    return {pair: sorted(band_ids) for pair, band_ids in candidates.items()}
 
 
 def candidate_probability(
@@ -91,7 +93,12 @@ def candidate_probability(
             "La similitud debe estar entre 0 y 1"
         )
 
-    return 1 - (1 - s ** rows) ** bands
+    band_probability = s**rows
+    if band_probability == 1:
+        return 1.0
+    if band_probability == 0:
+        return 0.0
+    return -expm1(bands * log1p(-band_probability))
 
 
 def approximate_threshold(
