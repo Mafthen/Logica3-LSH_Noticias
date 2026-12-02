@@ -18,6 +18,8 @@ from src.minhash import MinHasher, estimate_similarity
 from src.lsh import approximate_threshold, candidate_probability
 from src.search import search_similar_news
 
+from src.experiment_view import render_experiments
+
 st.set_page_config(
     page_title="NewsMatch LSH",
     page_icon="📰",
@@ -77,7 +79,8 @@ col4.metric(
 )
 
 
-tab1, tab2, tab3, tab4, tab5, tab6, tab7, search_tab = st.tabs([
+
+tab1, tab2, tab3, tab4, tab5, tab6, tab7, search_tab, experiment_tab = st.tabs([
     "Explorador de noticias",
     "Parejas conocidas",
     "Dataset de demostración",
@@ -86,6 +89,7 @@ tab1, tab2, tab3, tab4, tab5, tab6, tab7, search_tab = st.tabs([
     "Laboratorio MinHash",
     "Laboratorio LSH",
     "Búsqueda masiva",
+    "Experimentos de eficiencia"
 ])
 
 
@@ -1559,3 +1563,7 @@ with search_tab:
             )
         else:
             st.info("Ninguna pareja candidata alcanzó el umbral de Jaccard.")
+
+
+with experiment_tab:
+    render_experiments(news, pairs)
