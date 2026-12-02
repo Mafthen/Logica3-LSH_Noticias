@@ -116,7 +116,7 @@ with tab1:
 
     st.dataframe(
         filtered_news,
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 
@@ -152,7 +152,7 @@ with tab2:
 
     st.dataframe(
         pairs,
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 
@@ -168,7 +168,7 @@ with tab3:
 
     st.dataframe(
         demo,
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 
@@ -271,7 +271,7 @@ with tab4:
     st.dataframe(
         tokens_df,
         hide_index=True,
-        use_container_width=True
+        width="stretch"
     )
 
     st.subheader("3. Ventana deslizante")
@@ -319,7 +319,7 @@ with tab4:
     st.dataframe(
         shingles_df,
         hide_index=True,
-        use_container_width=True
+        width="stretch"
     )
 
     st.caption(
@@ -575,7 +575,7 @@ with tab5:
                 ]
             }),
             hide_index=True,
-            use_container_width=True
+            width="stretch"
         )
 
     with col_common:
@@ -592,7 +592,7 @@ with tab5:
                 ]
             }),
             hide_index=True,
-            use_container_width=True
+            width="stretch"
         )
 
     with col_b:
@@ -609,7 +609,7 @@ with tab5:
                 ]
             }),
             hide_index=True,
-            use_container_width=True
+            width="stretch"
         )
 
     if source_jaccard == "Caso B2 del profesor":
@@ -956,7 +956,7 @@ with tab6:
                     for s, value in mh_values_a
                 ]),
                 hide_index=True,
-                use_container_width=True
+                width="stretch"
             )
 
             st.success(
@@ -979,7 +979,7 @@ with tab6:
                     for s, value in mh_values_b
                 ]),
                 hide_index=True,
-                use_container_width=True
+                width="stretch"
             )
 
             st.success(
@@ -1041,7 +1041,7 @@ with tab6:
         st.dataframe(
             mh_signature_df,
             hide_index=True,
-            use_container_width=True
+            width="stretch"
         )
 
         st.caption(
@@ -1276,7 +1276,7 @@ with tab7:
                     ]
                 }),
                 hide_index=True,
-                use_container_width=True
+                width="stretch"
             )
 
     # ETAPA 2: Firmas MinHash
@@ -1300,7 +1300,7 @@ with tab7:
 
     st.dataframe(
         lsh_signature_df,
-        use_container_width=True
+        width="stretch"
     )
 
     st.caption(
@@ -1335,7 +1335,7 @@ with tab7:
     st.dataframe(
         lsh_band_df,
         hide_index=True,
-        use_container_width=True
+        width="stretch"
     )
 
     # ETAPA 4: Cubos
@@ -1380,7 +1380,7 @@ with tab7:
             ]
         ),
         hide_index=True,
-        use_container_width=True
+        width="stretch"
     )
 
     st.caption(
@@ -1399,7 +1399,7 @@ with tab7:
         st.dataframe(
             lsh_results_df,
             hide_index=True,
-            use_container_width=True
+            width="stretch"
         )
 
     else:
@@ -1427,7 +1427,7 @@ with tab7:
                 ascending=False
             ),
             hide_index=True,
-            use_container_width=True
+            width="stretch"
         )
 
     else:
