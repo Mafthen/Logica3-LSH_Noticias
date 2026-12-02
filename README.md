@@ -67,6 +67,22 @@ Se recomienda 25×4 para este corpus y umbral, porque recupera todas las parejas
 
 El panel mide la mediana del tiempo total en milisegundos, incluyendo el preprocesamiento en ambos métodos y la construcción de firmas, índice, candidatos, verificación y ordenación en LSH. Excluye la interfaz y las métricas posteriores. Los tiempos se deben obtener al ejecutar el programa en el equipo de presentación. En un corpus pequeño, fuerza bruta puede ser más rápida aunque LSH reduzca las comparaciones. No se garantiza una mejora temporal ni recall perfecto en otros corpus.
 
+## Escalabilidad
+
+En **Experimentos de eficiencia → Escalabilidad** se repite la comparación con 150, 300, 600, 1.200 y 2.400 noticias (`k=3`, umbral 0,60, una repetición). Hasta 150 se usa el corpus original; los tamaños mayores agregan acontecimientos sintéticos nuevos, cada uno con cinco versiones formadas con oraciones del corpus original (`src/scaling.py`, semilla 42; el corpus de menor tamaño es siempre un prefijo del mayor). Tarda cerca de 40 segundos.
+
+Tiempo total en milisegundos en una ejecución de referencia (varía según el equipo):
+
+| Noticias | Parejas posibles | Fuerza bruta | LSH 10×10 | LSH 20×5 | LSH 25×4 |
+|---:|---:|---:|---:|---:|---:|
+| 150 | 11.175 | 45 | 240 | 238 | 242 |
+| 300 | 44.850 | 207 | 374 | 475 | 372 |
+| 600 | 179.700 | 580 | 660 | 843 | 888 |
+| 1.200 | 719.400 | 3.124 | 1.438 | 1.406 | 1.721 |
+| 2.400 | 2.878.800 | 11.849 | 2.541 | 2.856 | 2.901 |
+
+Fuerza bruta crece con el cuadrado del número de noticias, porque compara todas las parejas. LSH crece casi linealmente, porque firma cada noticia una vez y solo verifica las candidatas. Por eso LSH es más lento con pocas noticias y empieza a ser más rápido entre 600 y 1.200; con 2.400 es unas 4 veces más rápido. El recall de cada configuración se mantiene estable al crecer el corpus (10×10 ≈ 30 %, 20×5 ≈ 93 %, 25×4 ≈ 99 %), pero 25×4 genera más candidatas: 15.015 frente a 5.848 de 20×5 con 2.400 noticias.
+
 ## Organización del código
 
 | Archivo | Responsabilidad |
@@ -78,6 +94,7 @@ El panel mide la mediana del tiempo total en milisegundos, incluyendo el preproc
 | `src/lsh.py` | Bandas, cubos, candidatos y probabilidad |
 | `src/search.py` | Flujo de búsqueda y verificación |
 | `src/evaluation.py` | Fuerza bruta, métricas y tiempos |
+| `src/scaling.py` | Corpus de tamaño creciente y experimento de escalabilidad |
 | `src/experiment_view.py` | Panel experimental |
 | `test/` | Pruebas automáticas |
 

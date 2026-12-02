@@ -2,9 +2,10 @@
 import pandas as pd
 import streamlit as st
 from src.evaluation import run_experiment
+from src.scaling import DEFAULT_SIZES, run_scaling_experiment
 
 
-def render_experiments(news, pairs):
+def _render_comparison(news, pairs):
     st.header("Experimentos de eficiencia")
     st.write("Fuerza bruta frente a LSH 10×10, 20×5 y 25×4. Semilla 42.")
     with st.form("benchmark_form_v2"):
@@ -76,3 +77,68 @@ def render_experiments(news, pairs):
         st.write("En esta ejecución fuerza bruta es más rápida en tiempo total, aunque LSH evita comparaciones. Construir las firmas tiene un costo.")
     else:
         st.write("En esta ejecución ambos tiempos totales son iguales.")
+
+
+def render_experiments(news, pairs):
+    comparison, scaling = st.tabs(["Comparación con el corpus", "Escalabilidad"])
+    with comparison:
+        _render_comparison(news, pairs)
+    with scaling:
+        render_scaling(news)
+
+
+def render_scaling(news):
+    st.header("Escalabilidad: ¿cuándo conviene LSH?")
+    st.write(
+        "Con 150 noticias, fuerza bruta puede ganar en tiempo. Aquí se repite la comparación con corpus "
+        "cada vez más grandes. Hasta 150 se usa el corpus original; los demás agregan acontecimientos "
+        "sintéticos nuevos (cinco versiones cada uno) formados con oraciones del corpus original."
+    )
+    with st.form("scaling_form"):
+        c1, c2, c3 = st.columns(3)
+        sizes = c1.multiselect("Tamaños del corpus", [150, 300, 600, 1200, 2400], list(DEFAULT_SIZES))
+        k = c2.slider("Palabras por shingle ", 1, 5, 3)
+        threshold = c3.slider("Jaccard mínimo ", 0.05, 1.0, 0.60, 0.05)
+        st.caption("Con los cinco tamaños tarda cerca de 40 segundos; fuerza bruta domina ese tiempo. Una repetición por método.")
+        submitted = st.form_submit_button("Ejecutar escalabilidad")
+    if submitted:
+        if not sizes:
+            st.error("Selecciona al menos un tamaño.")
+        else:
+            try:
+                with st.spinner("Comparando fuerza bruta y LSH en cada tamaño..."):
+                    st.session_state["scaling_v1"] = run_scaling_experiment(
+                        dict(zip(news["id"], news["text"])), sorted(sizes), k, threshold)
+            except (ValueError, RuntimeError) as error:
+                st.session_state.pop("scaling_v1", None)
+                st.error(str(error))
+    rows = st.session_state.get("scaling_v1")
+    if rows is None:
+        st.info("Pulsa Ejecutar escalabilidad para comenzar.")
+        return
+    df = pd.DataFrame(rows)
+    st.subheader("1. Tiempo total (ms) según el tamaño")
+    times = df.pivot(index="n", columns="method", values="total_ms")
+    st.line_chart(times)
+    st.dataframe(times.style.format("{:.0f}"))
+    st.caption("Fuerza bruta compara todas las parejas (crece con n²). LSH firma cada noticia una vez (crece con n) y solo verifica candidatas.")
+    st.subheader("2. Comparaciones exactas y recall")
+    detail = df[df["method"] != "Fuerza bruta"].rename(columns={
+        "n": "Noticias", "method": "Método", "candidates": "Comparaciones exactas",
+        "verified": "Similares verificadas", "reference_count": "Similares (fuerza bruta)",
+        "recall": "Recall", "reduction": "Reducción", "speedup": "Aceleración"})
+    st.dataframe(
+        detail[["Noticias", "Método", "Comparaciones exactas", "Similares verificadas",
+                "Similares (fuerza bruta)", "Recall", "Reducción", "Aceleración"]]
+        .style.format({"Recall": "{:.2%}", "Reducción": "{:.2%}", "Aceleración": "{:.2f}×"}),
+        hide_index=True)
+    st.caption("Aceleración = tiempo de fuerza bruta / tiempo de LSH. Mayor que 1 significa que LSH es más rápido.")
+    st.subheader("3. Lo que se observa")
+    for method, group in df[df["method"] != "Fuerza bruta"].groupby("method"):
+        faster = group[group["speedup"] > 1].sort_values("n")
+        if faster.empty:
+            st.write(f"- **{method}**: no supera a fuerza bruta en ninguno de los tamaños probados.")
+        else:
+            first = faster.iloc[0]
+            last = group.sort_values("n").iloc[-1]
+            st.write(f"- **{method}**: supera a fuerza bruta desde {int(first['n'])} noticias y llega a {last['speedup']:.1f}× con {int(last['n'])}.")
