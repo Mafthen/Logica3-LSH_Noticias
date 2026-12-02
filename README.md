@@ -16,6 +16,30 @@ El corpus es sintético: 150 noticias en español, distribuidas en 30 acontecimi
 
 Las etiquetas de acontecimiento no se utilizan para generar candidatos. Pertenecer al mismo grupo no implica necesariamente superar el umbral de Jaccard.
 
+## Instalación y ejecución
+
+Requisitos: Python 3.11 o superior (probado con 3.13) y `git`.
+
+```bash
+git clone https://github.com/Mafthen/Logica3-LSH_Noticias.git
+cd Logica3-LSH_Noticias
+
+# Crear y activar un entorno virtual
+python -m venv .venv
+source .venv/bin/activate        # Linux / macOS
+.venv\Scripts\activate           # Windows (PowerShell o CMD)
+
+# Instalar dependencias
+pip install -r requirements.txt
+
+# Lanzar la aplicación
+streamlit run app.py
+```
+
+Streamlit abre la aplicación en el navegador, normalmente en `http://localhost:8501`. Si no se abre sola, copiar esa dirección en el navegador. Para detenerla, pulsar `Ctrl + C` en la terminal.
+
+Para comprobar la instalación, ejecutar `python -m pytest -q`; deben pasar las 41 pruebas.
+
 ## Algoritmo y uso
 
 1. Normalizar y tokenizar el texto; formar conjuntos de shingles de `k` palabras consecutivas.
