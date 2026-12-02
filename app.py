@@ -17,6 +17,7 @@ from src.minhash import MinHasher, estimate_similarity
 
 from src.lsh import approximate_threshold, candidate_probability
 from src.search import search_similar_news
+from src.custom_input import MAX_CUSTOM_NEWS, parse_custom_news
 
 from src.experiment_view import render_experiments
 
@@ -115,7 +116,7 @@ with tab1:
 
     st.dataframe(
         filtered_news,
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 
@@ -151,7 +152,7 @@ with tab2:
 
     st.dataframe(
         pairs,
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 
@@ -167,7 +168,7 @@ with tab3:
 
     st.dataframe(
         demo,
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 
@@ -270,7 +271,7 @@ with tab4:
     st.dataframe(
         tokens_df,
         hide_index=True,
-        use_container_width=True
+        width="stretch"
     )
 
     st.subheader("3. Ventana deslizante")
@@ -318,7 +319,7 @@ with tab4:
     st.dataframe(
         shingles_df,
         hide_index=True,
-        use_container_width=True
+        width="stretch"
     )
 
     st.caption(
@@ -574,7 +575,7 @@ with tab5:
                 ]
             }),
             hide_index=True,
-            use_container_width=True
+            width="stretch"
         )
 
     with col_common:
@@ -591,7 +592,7 @@ with tab5:
                 ]
             }),
             hide_index=True,
-            use_container_width=True
+            width="stretch"
         )
 
     with col_b:
@@ -608,7 +609,7 @@ with tab5:
                 ]
             }),
             hide_index=True,
-            use_container_width=True
+            width="stretch"
         )
 
     if source_jaccard == "Caso B2 del profesor":
@@ -955,7 +956,7 @@ with tab6:
                     for s, value in mh_values_a
                 ]),
                 hide_index=True,
-                use_container_width=True
+                width="stretch"
             )
 
             st.success(
@@ -978,7 +979,7 @@ with tab6:
                     for s, value in mh_values_b
                 ]),
                 hide_index=True,
-                use_container_width=True
+                width="stretch"
             )
 
             st.success(
@@ -1040,7 +1041,7 @@ with tab6:
         st.dataframe(
             mh_signature_df,
             hide_index=True,
-            use_container_width=True
+            width="stretch"
         )
 
         st.caption(
@@ -1055,6 +1056,15 @@ with tab6:
             "módulo, estas firmas serán divididas en "
             "bandas para generar candidatos mediante LSH."
         )
+
+
+LSH_OWN_EXAMPLE = "\n".join([
+    "La nube permite alquilar recursos informáticos por demanda y pagar solo lo que se usa.",
+    "La nube permite rentar recursos informáticos por demanda y pagar solo lo que se usa.",
+    "El equipo local ganó el partido de ayer con un gol en el último minuto del segundo tiempo.",
+    "El equipo local ganó el partido de ayer con un gol en el último minuto del tiempo extra.",
+    "La biblioteca municipal ampliará su horario de atención durante la temporada de exámenes.",
+])
 
 
 with tab7:
@@ -1073,7 +1083,8 @@ with tab7:
         "Selecciona el conjunto de noticias",
         [
             "Demostración (6 noticias)",
-            "Dataset completo (150 noticias)"
+            "Dataset completo (150 noticias)",
+            "Mis propias noticias"
         ],
         horizontal=True,
         key="lsh_source"
@@ -1081,6 +1092,22 @@ with tab7:
 
     if lsh_source == "Demostración (6 noticias)":
         lsh_news = demo
+    elif lsh_source == "Mis propias noticias":
+        own_text = st.text_area(
+            "Pega una noticia por línea (mínimo 2)",
+            value=LSH_OWN_EXAMPLE,
+            height=200,
+            key="lsh_own_text"
+        )
+        own_rows, own_truncated = parse_custom_news(own_text)
+        if len(own_rows) < 2:
+            st.warning("Se necesitan al menos 2 noticias; mientras tanto se muestra la demostración.")
+            lsh_news = demo
+            lsh_source = "Demostración (6 noticias)"
+        else:
+            if own_truncated:
+                st.warning(f"Solo se usan las primeras {MAX_CUSTOM_NEWS} líneas.")
+            lsh_news = pd.DataFrame(own_rows)
     else:
         lsh_news = news
 
@@ -1205,7 +1232,7 @@ with tab7:
 
     st.subheader("1. Noticias y conjuntos de shingles")
 
-    if lsh_source == "Demostración (6 noticias)":
+    if lsh_source != "Dataset completo (150 noticias)":
 
         lsh_detail_news = lsh_news
 
@@ -1249,7 +1276,7 @@ with tab7:
                     ]
                 }),
                 hide_index=True,
-                use_container_width=True
+                width="stretch"
             )
 
     # ETAPA 2: Firmas MinHash
@@ -1273,7 +1300,7 @@ with tab7:
 
     st.dataframe(
         lsh_signature_df,
-        use_container_width=True
+        width="stretch"
     )
 
     st.caption(
@@ -1308,7 +1335,7 @@ with tab7:
     st.dataframe(
         lsh_band_df,
         hide_index=True,
-        use_container_width=True
+        width="stretch"
     )
 
     # ETAPA 4: Cubos
@@ -1353,7 +1380,7 @@ with tab7:
             ]
         ),
         hide_index=True,
-        use_container_width=True
+        width="stretch"
     )
 
     st.caption(
@@ -1372,7 +1399,7 @@ with tab7:
         st.dataframe(
             lsh_results_df,
             hide_index=True,
-            use_container_width=True
+            width="stretch"
         )
 
     else:
@@ -1400,7 +1427,7 @@ with tab7:
                 ascending=False
             ),
             hide_index=True,
-            use_container_width=True
+            width="stretch"
         )
 
     else:

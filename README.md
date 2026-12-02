@@ -101,3 +101,23 @@ Fuerza bruta crece con el cuadrado del número de noticias, porque compara todas
 ## Verificación y alcance
 
 Ejecutar `python -m pytest -q` desde la raíz con el entorno virtual activo. B1: Jaccard = 1/3; B2: cinco trigramas por texto y Jaccard = 0,25; B3: para `b=20`, `r=5`, `s=0.8`, umbral aproximado 0,54928 y probabilidad 0,99964394. B4 se puede explicar teóricamente: para (1,0) y (1,1), el ángulo es 45° y la probabilidad de coincidir de lado es 0,75. No se implementa la familia de hiperplanos aleatorios, porque se eligió exclusivamente MinHash con bandas.
+
+## Uso de herramientas de IA y fuentes
+
+**Herramientas de IA.** Se usó IA como apoyo en algunas partes del código original. En la revisión final se usó Claude (Anthropic) para:
+
+- revisar el proyecto frente al enunciado del profesor;
+- redactar las instrucciones de instalación y ejecución de este README;
+- simplificar `requirements.txt`;
+- escribir el experimento de escalabilidad (`src/scaling.py`) y la opción "Mis propias noticias" del Laboratorio LSH (`src/custom_input.py`), con sus pruebas.
+
+Quien presenta este trabajo puede explicar y modificar cualquier parte del código.
+
+**Qué es propio.** MinHash, bandas, cubos, candidatas, Jaccard exacto y la búsqueda por fuerza bruta están implementados en `src/` sin librerías de LSH ni de similitud. Solo se usa `hashlib` (SHA-256) de la biblioteca estándar para convertir cada shingle en un entero. Las librerías externas se limitan a la interfaz y las pruebas: Streamlit, pandas y pytest.
+
+**Datos.** No se copió ningún conjunto de datos externo. El corpus es sintético y lo genera `scripts/generate_dataset.py`; las noticias son ficticias, escritas para este proyecto.
+
+**Fuentes teóricas.**
+
+- Leskovec, J., Rajaraman, A. y Ullman, J. *Mining of Massive Datasets*, cap. 3 (Finding Similar Items): shingles, MinHash, LSH por bandas, umbral aproximado (1/b)^(1/r) y probabilidad 1 − (1 − s^r)^b.
+- Material del curso Algoritmos para Datos Masivos, Universidad de Antioquia, tema VI.
