@@ -1,32 +1,62 @@
-# Logica3-LSH_Noticias
-Detector de noticias similares mediante MinHash y LSH. Mini-proyecto de Algoritmos para Datos Masivos. - UdeA
+# NewsMatch LSH
 
-## Ejecución en Windows
+Mini-proyecto de Algoritmos para Datos Masivos — Universidad de Antioquia, Facultad de Ingeniería. Opción B: búsqueda aproximada de vecinos con MinHash y LSH.
 
-Extrae el ZIP completo y abre PowerShell en la carpeta que contiene `app.py`. Con Python 3.12 instalado, ejecuta:
+## Objetivo
 
-```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m streamlit run app.py
-```
+Detectar parejas de noticias con similitud textual sin calcular Jaccard exacto entre todas las parejas. El programa es una aplicación local de Streamlit con un laboratorio didáctico, búsqueda masiva y experimentos frente a fuerza bruta. No verifica la veracidad de las noticias ni mide similitud semántica.
 
-Abre [NewsMatch LSH](http://localhost:8501) si Streamlit no abre el navegador automáticamente. Para detenerlo, pulsa **Ctrl+C** en PowerShell.
+## Datos
 
-## Bloque 1
+El corpus es sintético: 150 noticias en español, distribuidas en 30 acontecimientos ficticios con cinco versiones cada uno. El generador `scripts/generate_dataset.py` permite reproducirlo.
 
-- **Laboratorio LSH.** Elige **Demostración (6 noticias)** para recorrer los shingles, las firmas MinHash, las bandas y los cubos. Cada candidata muestra las bandas que comparte y su Jaccard exacto. Las configuraciones predefinidas conservan 100 valores por firma. La opción **Personalizada** permite escoger `b` y `r`, con longitud de firma igual a `b × r`.
-- **Búsqueda masiva.** Configura los parámetros y pulsa **Buscar parejas**. El formulario muestra las candidatas verificadas y las parejas que alcanzan el Jaccard mínimo en el corpus de 150 noticias.
-- **Caso B3.** Para `b = 20`, `r = 5` y similitud teórica `s = 0,8`, el umbral aproximado es `0,54928` y la probabilidad de ser candidato es `0,99964`.
+- `data/news.csv`: corpus de 150 noticias.
+- `data/known_pairs.csv`: 300 parejas del mismo acontecimiento, conocidas por construcción.
+- `data/demo_news.csv`: seis noticias para el laboratorio.
 
-El laboratorio y la búsqueda masiva comparten `src/search.py`. El módulo genera los shingles y las firmas con semilla 42, agrupa las firmas por banda mediante `src/lsh.py` y calcula Jaccard exacto una vez por pareja candidata. El núcleo usa la biblioteca estándar. Streamlit y pandas se usan en la interfaz, y pytest ejecuta las pruebas.
+Las etiquetas de acontecimiento no se utilizan para generar candidatos. Pertenecer al mismo grupo no implica necesariamente superar el umbral de Jaccard.
 
-| Ejecución | Parámetros | Resultado |
-| --- | --- | --- |
-| Laboratorio | 6 noticias, `k = 3`, `b = 5`, `r = 3` | 15 parejas posibles y 2 candidatas, `N001–N002` y `N006–N008`. |
-| Búsqueda masiva | 150 noticias, `k = 3`, `b = 20`, `r = 5`, Jaccard mínimo `0,50` | 11 175 parejas posibles, 219 candidatas verificadas y 192 parejas que alcanzan el umbral. |
+## Algoritmo y uso
 
-Las parejas que alcanzan un Jaccard alto pueden quedar fuera si sus firmas no comparten ninguna banda. El umbral aproximado del banding describe la curva teórica de candidatura. El umbral de Jaccard determina cuáles candidatas aparecen como similares.
+1. Normalizar y tokenizar el texto; formar conjuntos de shingles de `k` palabras consecutivas.
+2. Construir firmas MinHash con semilla 42 y `H = b × r` funciones hash. Los conjuntos vacíos se excluyen de la búsqueda.
+3. Dividir cada firma en `b` bandas de `r` filas y agruparlas en cubos por índice y contenido de banda.
+4. Generar parejas únicas que compartan al menos una banda y calcular Jaccard exacto solo sobre ellas.
+5. Aceptar las parejas que alcancen el umbral de Jaccard.
 
-Esta entrega cubre el bloque 1. La comparación exhaustiva y la evaluación experimental corresponden al bloque 2.
+**Demostración:** en **Laboratorio LSH**, seleccionar seis noticias, configuración personalizada `b=5`, `r=3`, `k=3` y umbral `0.60`. Inspeccionar los shingles, firmas de 15 valores, bandas, cubos y candidatos. Se esperan dos candidatos: N001–N002 (Jaccard ≈ 0.7292) y N006–N008 (≈ 0.4211). Solo el primero supera el umbral.
+
+**Búsqueda masiva:** analizar el corpus completo. **Experimentos de eficiencia:** seleccionar `k=3`, Jaccard mínimo `0.60`, tres repeticiones y pulsar **Ejecutar experimentos**. Se comparan automáticamente las tres configuraciones y la búsqueda exhaustiva.
+
+## Resultados de referencia
+
+Con las 150 noticias originales, `k=3`, semilla 42, umbral de Jaccard `0.60` y firmas de 100 valores, se esperan 11.175 parejas posibles y 173 parejas similares por fuerza bruta.
+
+| Método | Comparaciones exactas | Similares recuperadas | Perdidas | Recall | Reducción |
+|---|---:|---:|---:|---:|---:|
+| Fuerza bruta | 11.175 | 173 | 0 | 100 % | 0 % |
+| LSH 10×10 | 56 | 51 | 122 | 29,48 % | 99,50 % |
+| LSH 20×5 | 219 | 161 | 12 | 93,06 % | 98,04 % |
+| LSH 25×4 | 263 | 173 | 0 | 100 % | 97,65 % |
+
+Se recomienda 25×4 para este corpus y umbral, porque recupera todas las parejas similares de referencia evitando 10.912 comparaciones exactas. El recall se calcula respecto a fuerza bruta, no respecto a las 300 parejas relacionadas. La precisión y el F1 que muestra el panel corresponden a los candidatos antes del filtrado exacto.
+
+El panel mide la mediana del tiempo total en milisegundos, incluyendo el preprocesamiento en ambos métodos y la construcción de firmas, índice, candidatos, verificación y ordenación en LSH. Excluye la interfaz y las métricas posteriores. Los tiempos se deben obtener al ejecutar el programa en el equipo de presentación. En un corpus pequeño, fuerza bruta puede ser más rápida aunque LSH reduzca las comparaciones. No se garantiza una mejora temporal ni recall perfecto en otros corpus.
+
+## Organización del código
+
+| Archivo | Responsabilidad |
+|---|---|
+| `app.py` | Interfaz de Streamlit y laboratorios |
+| `src/preprocessing.py` | Normalización, tokens y shingles |
+| `src/similarity.py` | Jaccard exacto |
+| `src/minhash.py` | Firmas y estimación de Jaccard |
+| `src/lsh.py` | Bandas, cubos, candidatos y probabilidad |
+| `src/search.py` | Flujo de búsqueda y verificación |
+| `src/evaluation.py` | Fuerza bruta, métricas y tiempos |
+| `src/experiment_view.py` | Panel experimental |
+| `test/` | Pruebas automáticas |
+
+## Verificación y alcance
+
+Ejecutar `python -m pytest -q` desde la raíz con el entorno virtual activo. B1: Jaccard = 1/3; B2: cinco trigramas por texto y Jaccard = 0,25; B3: para `b=20`, `r=5`, `s=0.8`, umbral aproximado 0,54928 y probabilidad 0,99964394. B4 se puede explicar teóricamente: para (1,0) y (1,1), el ángulo es 45° y la probabilidad de coincidir de lado es 0,75. No se implementa la familia de hiperplanos aleatorios, porque se eligió exclusivamente MinHash con bandas.
