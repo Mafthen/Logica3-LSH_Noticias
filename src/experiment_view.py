@@ -13,7 +13,7 @@ def _render_comparison(news, pairs):
         k = c1.slider("Palabras por shingle", 1, 5, 3)
         threshold = c2.slider("Jaccard mínimo", 0.05, 1.0, 0.60, 0.05)
         repeats = c3.selectbox("Repeticiones por método", [3, 5, 7])
-        submitted = st.form_submit_button("Ejecutar experimentos")
+        submitted = st.form_submit_button("Ejecutar experimentos", type="primary")
     if submitted:
         try:
             with st.spinner("Comparando los cuatro métodos..."):
@@ -100,7 +100,7 @@ def render_scaling(news):
         k = c2.slider("Palabras por shingle ", 1, 5, 3)
         threshold = c3.slider("Jaccard mínimo ", 0.05, 1.0, 0.60, 0.05)
         st.caption("Con los cinco tamaños tarda cerca de 40 segundos; fuerza bruta domina ese tiempo. Una repetición por método.")
-        submitted = st.form_submit_button("Ejecutar escalabilidad")
+        submitted = st.form_submit_button("Ejecutar escalabilidad", type="primary")
     if submitted:
         if not sizes:
             st.error("Selecciona al menos un tamaño.")
