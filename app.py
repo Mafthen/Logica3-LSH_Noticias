@@ -18,6 +18,7 @@ from src.minhash import MinHasher, estimate_similarity
 from src.lsh import approximate_threshold, candidate_probability
 from src.search import search_similar_news
 from src.custom_input import MAX_CUSTOM_NEWS, parse_custom_news
+from src.style import apply_style, hero
 
 from src.experiment_view import render_experiments
 
@@ -46,19 +47,13 @@ news, pairs, demo = load_dataset()
 
 
 # Encabezado principal
-st.title("📰 NewsMatch LSH")
+apply_style()
 
-st.subheader(
-    "Detector de noticias similares mediante MinHash y LSH"
-)
-
-st.caption(
-    "Universidad de Antioquia | Algoritmos para Datos Masivos"
-)
-
-st.info(
-    "Este proyecto utiliza noticias ficticias "
-    "creadas con fines académicos."
+hero(
+    "📰 NewsMatch LSH",
+    "Detector de noticias similares mediante MinHash y LSH",
+    "Universidad de Antioquia · Algoritmos para Datos Masivos · "
+    "Las noticias son ficticias y se crearon con fines académicos."
 )
 
 
@@ -76,7 +71,7 @@ col3.metric("Parejas conocidas", len(pairs))
 
 col4.metric(
     "Parejas posibles",
-    f"{len(news) * (len(news) - 1) // 2:,}"
+    f"{len(news) * (len(news) - 1) // 2:,}".replace(",", ".")
 )
 
 
@@ -1561,7 +1556,7 @@ with search_tab:
         bands_search = columns[1].number_input("Bandas (b)", 1, 40, 20)
         rows_search = columns[2].number_input("Filas por banda (r)", 1, 12, 5)
         exact_threshold = columns[3].slider("Jaccard mínimo", 0.0, 1.0, 0.5, step=0.01)
-        submitted = st.form_submit_button("Buscar parejas")
+        submitted = st.form_submit_button("Buscar parejas", type="primary")
     if submitted:
         with st.spinner("Generando firmas y verificando candidatas…"):
             result = search_similar_news(
