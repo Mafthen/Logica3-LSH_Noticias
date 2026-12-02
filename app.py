@@ -15,6 +15,14 @@ from src.preprocessing import (
 from src.similarity import jaccard
 from src.minhash import MinHasher, estimate_similarity
 
+from src.lsh import (
+    split_bands,
+    build_buckets,
+    candidate_pairs,
+    candidate_probability,
+    approximate_threshold
+)
+
 st.set_page_config(
     page_title="NewsMatch LSH",
     page_icon="📰",
@@ -74,13 +82,14 @@ col4.metric(
 )
 
 
-tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
+tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs([
     "Explorador de noticias",
     "Parejas conocidas",
     "Dataset de demostración",
     "Preprocesamiento",
     "Comparador Jaccard",
-    "Laboratorio MinHash"
+    "Laboratorio MinHash",
+    "Laboratorio LSH"
 ])
 
 
@@ -1045,4 +1054,521 @@ with tab6:
             "probabilística de Jaccard. En el siguiente "
             "módulo, estas firmas serán divididas en "
             "bandas para generar candidatos mediante LSH."
+        )
+
+
+with tab7:
+
+    st.header("Laboratorio de Locality Sensitive Hashing")
+
+    st.write(
+        "Visualiza cómo MinHash y LSH permiten "
+        "encontrar noticias similares sin revisar "
+        "todas las parejas posibles."
+    )
+
+    # Configuración del laboratorio
+
+    lsh_source = st.radio(
+        "Selecciona el conjunto de noticias",
+        [
+            "Demostración (6 noticias)",
+            "Dataset completo (150 noticias)"
+        ],
+        horizontal=True,
+        key="lsh_source"
+    )
+
+    if lsh_source == "Demostración (6 noticias)":
+        lsh_news = demo
+    else:
+        lsh_news = news
+
+    lsh_col1, lsh_col2, lsh_col3 = st.columns(3)
+
+    with lsh_col1:
+
+        lsh_config = st.selectbox(
+            "Configuración de bandas y filas",
+            [
+                (10, 10),
+                (20, 5),
+                (25, 4)
+            ],
+            index=1,
+            format_func=lambda x: (
+                f"{x[0]} bandas x {x[1]} filas"
+            ),
+            key="lsh_config"
+        )
+
+    with lsh_col2:
+
+        lsh_k = st.slider(
+            "Tamaño del shingle",
+            min_value=1,
+            max_value=5,
+            value=3,
+            key="lsh_k"
+        )
+
+    with lsh_col3:
+
+        lsh_threshold = st.slider(
+            "Umbral de Jaccard",
+            min_value=0.05,
+            max_value=1.0,
+            value=0.60,
+            step=0.05,
+            key="lsh_threshold"
+        )
+
+    lsh_b, lsh_r = lsh_config
+
+    lsh_num_hashes = lsh_b * lsh_r
+
+    # Generar los conjuntos de shingles
+
+    lsh_shingles = {
+        row["id"]: get_shingles(
+            row["text"], lsh_k
+        )
+        for _, row in lsh_news.iterrows()
+    }
+
+    # Excluir conjuntos vacíos
+
+    lsh_shingles = {
+        doc_id: shingles
+        for doc_id, shingles in lsh_shingles.items()
+        if shingles
+    }
+
+    lsh_excluded = (
+        len(lsh_news) - len(lsh_shingles)
+    )
+
+    if lsh_excluded:
+
+        st.warning(
+            f"Se excluyeron {lsh_excluded} noticias "
+            "sin suficientes palabras."
+        )
+
+    # Generar firmas MinHash
+
+    lsh_hasher = MinHasher(
+        num_hashes=lsh_num_hashes,
+        seed=42
+    )
+
+    lsh_signatures = {
+        doc_id: lsh_hasher.signature(shingles)
+        for doc_id, shingles in lsh_shingles.items()
+    }
+
+    # Construir índice LSH
+
+    lsh_buckets = build_buckets(
+        lsh_signatures,
+        lsh_b,
+        lsh_r
+    )
+
+    # Generar candidatos sin fuerza bruta
+
+    lsh_candidates = candidate_pairs(
+        lsh_buckets
+    )
+
+    # Verificar únicamente las parejas candidatas
+
+    lsh_results = []
+
+    for doc_a, doc_b in sorted(lsh_candidates):
+
+        lsh_score = jaccard(
+            lsh_shingles[doc_a],
+            lsh_shingles[doc_b]
+        )
+
+        lsh_results.append({
+            "Noticia A": doc_a,
+            "Noticia B": doc_b,
+            "Jaccard": lsh_score,
+            "Similar": lsh_score >= lsh_threshold
+        })
+
+    lsh_results_df = pd.DataFrame(
+        lsh_results,
+        columns=[
+            "Noticia A",
+            "Noticia B",
+            "Jaccard",
+            "Similar"
+        ]
+    )
+
+    lsh_final = lsh_results_df[
+        lsh_results_df["Similar"] == True
+    ].copy()
+
+    # Estadísticas generales
+
+    lsh_n = len(lsh_signatures)
+
+    lsh_total_pairs = lsh_n * (lsh_n - 1) // 2
+
+    if lsh_total_pairs:
+
+        lsh_reduction = (
+            1 - len(lsh_candidates) / lsh_total_pairs
+        )
+
+    else:
+
+        lsh_reduction = 0.0
+
+    st.divider()
+
+    st.subheader("Resumen del algoritmo")
+
+    m1, m2, m3, m4, m5 = st.columns(5)
+
+    m1.metric("Noticias", lsh_n)
+
+    m2.metric("Parejas posibles", lsh_total_pairs)
+
+    m3.metric("Cubos", len(lsh_buckets))
+
+    m4.metric("Candidatos", len(lsh_candidates))
+
+    m5.metric("Noticias similares (pares)", len(lsh_final))
+
+    st.metric(
+        "Reducción de comparaciones exactas",
+        f"{lsh_reduction:.2%}"
+    )
+
+    st.progress(lsh_reduction)
+
+    # ETAPA 1: Noticias y shingles
+
+    st.divider()
+
+    st.subheader("1. Noticias y conjuntos de shingles")
+
+    if lsh_source == "Demostración (6 noticias)":
+
+        lsh_detail_news = lsh_news
+
+    else:
+
+        selected_lsh_id = st.selectbox(
+            "Selecciona una noticia para inspeccionar",
+            lsh_news["id"].tolist(),
+            key="lsh_detail_news"
+        )
+
+        lsh_detail_news = lsh_news[
+            lsh_news["id"] == selected_lsh_id
+        ]
+
+    for _, row in lsh_detail_news.iterrows():
+
+        doc_id = row["id"]
+
+        with st.expander(
+            f"{doc_id} - {row['title']}"
+        ):
+
+            st.write(row["text"])
+
+            st.markdown("**Shingles únicos:**")
+
+            doc_shingles = lsh_shingles.get(
+                doc_id, set()
+            )
+
+            st.write(
+                f"Cantidad: {len(doc_shingles)}"
+            )
+
+            st.dataframe(
+                pd.DataFrame({
+                    "Shingle": [
+                        " ".join(s)
+                        for s in sorted(doc_shingles)
+                    ]
+                }),
+                hide_index=True,
+                use_container_width=True
+            )
+
+    # ETAPA 2: Firmas MinHash
+
+    st.divider()
+
+    st.subheader("2. Matriz de firmas MinHash")
+
+    lsh_signature_df = pd.DataFrame({
+        doc_id: [
+            str(value)
+            for value in signature
+        ]
+        for doc_id, signature in lsh_signatures.items()
+    })
+
+    lsh_signature_df.index = [
+        f"h{i + 1}"
+        for i in range(len(lsh_signature_df))
+    ]
+
+    st.dataframe(
+        lsh_signature_df,
+        use_container_width=True
+    )
+
+    st.caption(
+        "Cada columna representa la firma "
+        "MinHash de una noticia."
+    )
+
+    # ETAPA 3: Bandas
+
+    st.divider()
+
+    st.subheader("3. División de firmas en bandas")
+
+    lsh_band_number = st.selectbox(
+        "Selecciona la banda que quieres visualizar",
+        list(range(1, lsh_b + 1)),
+        key=f"lsh_band_{lsh_b}"
+    )
+
+    lsh_band_index = lsh_band_number - 1
+
+    lsh_start = lsh_band_index * lsh_r
+
+    lsh_end = lsh_start + lsh_r
+
+    st.code(
+        f"signature[{lsh_start}:{lsh_end}]"
+    )
+
+    lsh_band_data = {
+        doc_id: [
+            str(value)
+            for value in split_bands(
+                signature, lsh_b, lsh_r
+            )[lsh_band_index]
+        ]
+        for doc_id, signature in lsh_signatures.items()
+    }
+
+    lsh_band_df = pd.DataFrame(lsh_band_data)
+
+    st.dataframe(
+        lsh_band_df,
+        hide_index=True,
+        use_container_width=True
+    )
+
+    # ETAPA 4: Cubos
+
+    st.divider()
+
+    st.subheader("4. Cubos de la banda seleccionada")
+
+    lsh_only_collisions = st.checkbox(
+        "Mostrar únicamente cubos con colisiones",
+        value=False,
+        key="lsh_only_collisions"
+    )
+
+    lsh_bucket_rows = []
+
+    for (band_index, band_values), members in (
+        lsh_buckets.items()
+    ):
+
+        if band_index != lsh_band_index:
+            continue
+
+        if lsh_only_collisions and len(members) < 2:
+            continue
+
+        lsh_bucket_rows.append({
+            "Clave del cubo": str(band_values),
+            "Noticias": ", ".join(sorted(members)),
+            "Cantidad": len(members),
+            "Colisión": len(members) > 1
+        })
+
+    st.dataframe(
+        pd.DataFrame(
+            lsh_bucket_rows,
+            columns=[
+                "Clave del cubo",
+                "Noticias",
+                "Cantidad",
+                "Colisión"
+            ]
+        ),
+        hide_index=True,
+        use_container_width=True
+    )
+
+    st.caption(
+        "Un cubo con dos o más noticias genera "
+        "parejas candidatas."
+    )
+
+    # ETAPA 5: Parejas candidatas
+
+    st.divider()
+
+    st.subheader("5. Parejas candidatas de todas las bandas")
+
+    if lsh_candidates:
+
+        st.dataframe(
+            lsh_results_df,
+            hide_index=True,
+            use_container_width=True
+        )
+
+    else:
+
+        st.info(
+            "No se encontraron parejas candidatas "
+            "con esta configuración."
+        )
+
+    # ETAPA 6: Verificación exacta
+
+    st.divider()
+
+    st.subheader("6. Parejas similares verificadas")
+
+    st.write(
+        f"Umbral de Jaccard: {lsh_threshold:.2f}"
+    )
+
+    if not lsh_final.empty:
+
+        st.dataframe(
+            lsh_final.sort_values(
+                "Jaccard",
+                ascending=False
+            ),
+            hide_index=True,
+            use_container_width=True
+        )
+
+    else:
+
+        st.info(
+            "Ninguna pareja candidata alcanza "
+            "el umbral seleccionado."
+        )
+
+    st.caption(
+        "Jaccard exacto se calcula únicamente "
+        "sobre las parejas candidatas."
+    )
+
+    # Curvas de probabilidad de LSH
+
+    st.divider()
+
+    st.subheader("7. Curva S de probabilidades")
+
+    lsh_sim_values = [
+        i / 100
+        for i in range(101)
+    ]
+
+    lsh_curve_df = pd.DataFrame({
+        "Similitud": lsh_sim_values
+    })
+
+    for b, r in [(10, 10), (20, 5), (25, 4)]:
+
+        lsh_curve_df[f"b={b}, r={r}"] = [
+            candidate_probability(s, b, r)
+            for s in lsh_sim_values
+        ]
+
+    st.line_chart(
+        lsh_curve_df.set_index("Similitud")
+    )
+
+    lsh_theoretical_threshold = approximate_threshold(
+        lsh_b, lsh_r
+    )
+
+    lsh_sim = st.slider(
+        "Similitud para calcular la probabilidad",
+        min_value=0.0,
+        max_value=1.0,
+        value=0.8,
+        step=0.01,
+        key="lsh_probability_sim"
+    )
+
+    lsh_probability = candidate_probability(
+        lsh_sim, lsh_b, lsh_r
+    )
+
+    p1, p2 = st.columns(2)
+
+    p1.metric(
+        "Umbral aproximado de LSH",
+        f"{lsh_theoretical_threshold:.5f}"
+    )
+
+    p2.metric(
+        "Probabilidad de ser candidato",
+        f"{lsh_probability:.4%}"
+    )
+
+    st.latex(
+        r"P(s)=1-(1-s^r)^b"
+    )
+
+    # Verificación del caso B3
+
+    st.divider()
+
+    st.subheader("Caso B3 del profesor")
+
+    b3_threshold = approximate_threshold(20, 5)
+
+    b3_probability = candidate_probability(
+        0.8, 20, 5
+    )
+
+    st.write(
+        f"Umbral calculado: {b3_threshold:.5f}"
+    )
+
+    st.write(
+        f"Probabilidad calculada: {b3_probability:.8f}"
+    )
+
+    if (
+        abs(b3_threshold - 0.549) < 0.001
+        and abs(b3_probability - 0.99964) < 0.00001
+    ):
+
+        st.success(
+            "Caso B3 superado correctamente."
+        )
+
+    else:
+
+        st.error(
+            "Los resultados no coinciden con "
+            "los valores esperados."
         )
